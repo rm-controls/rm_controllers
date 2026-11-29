@@ -686,7 +686,7 @@ double Controller::gravityFeedForward(const ros::Time& time)
   {
     Eigen::Vector3d gravity(0, 0, -gravity_);
     tf2::doTransform(gravity, gravity,
-                     robot_state_handle_.lookupTransform(joint_urdfs_.at(1)->child_link_name, "base_link", time));
+                     robot_state_handle_.lookupTransform(joint_urdfs_.at(1)->child_link_name, "odom", time));
     Eigen::Vector3d mass_origin(mass_origin_.x, 0, mass_origin_.z);
     double feedforward = -mass_origin.cross(gravity).y();
     if (enable_gravity_compensation_)
