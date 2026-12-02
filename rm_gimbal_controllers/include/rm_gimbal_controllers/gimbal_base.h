@@ -164,6 +164,9 @@ protected:
                               const double pos_des[3], const double pos_des_temp[3], const double vel_des[3],
                               const double angle_error[3], const double traject_pos_des[3],
                               const double traject_angle_error[3]);
+  virtual void updateRollJoint(const ros::Time& time, const ros::Duration& period,
+                               const geometry_msgs::Vector3& angular_vel, const double vel_des[3],
+                               const double angle_error[3]);
   void updateGimbalYawController(const ros::Time& time, const ros::Duration& period,
                                  const geometry_msgs::Vector3& angular_vel,
                                  effort_controllers::JointVelocityController& ctrl, control_toolbox::Pid& pid_pos,
@@ -271,6 +274,9 @@ protected:
   double pos_real[3]{ 0. };
   double pos_des[3]{ 0. }, vel_des[3]{ 0. }, angle_error[3]{ 0. }, traject_pos_des[3]{ 0. },
       traject_angle_error[3]{ 0. }, pos_des_temp[3]{ 0. };
+  double pose_ref_[3]{ 0. };
+  bool pose_ref_initialized_{ false };
+  double pose_mode_joint_vel_{ 0. };
   double last_acc_yaw = 0;
   bool target_is_armor_{ true };
 };

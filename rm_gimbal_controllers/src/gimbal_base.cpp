@@ -103,6 +103,8 @@ bool Controller::init(hardware_interface::RobotHW* robot_hw, ros::NodeHandle& ro
   };
 
   config_rt_buffer_.initRT(config_);
+
+  pose_mode_joint_vel_ = getParam(controller_nh, "pose_mode_joint_vel", 1.0);
   d_srv_ = new dynamic_reconfigure::Server<rm_gimbal_controllers::GimbalBaseConfig>(controller_nh);
   dynamic_reconfigure::Server<rm_gimbal_controllers::GimbalBaseConfig>::CallbackType cb =
       [this](auto&& PH1, auto&& PH2) { reconfigCB(PH1, PH2); };
@@ -518,6 +520,7 @@ void Controller::pose(const ros::Time& time, const ros::Duration& period)
   if (state_changed_)
   {
     state_changed_ = false;
+    pose_ref_initialized_ = false;
     ROS_INFO("[Gimbal] Enter POSE");
   }
 
@@ -526,16 +529,34 @@ void Controller::pose(const ros::Time& time, const ros::Duration& period)
     const int axis = it.first;
     auto& ctrl = it.second;
     const double joint_pos = ctrl->joint_.getPosition();
-    double error = 0.0;
-    if (axis == 1)
-      error = angles::shortest_angular_distance(joint_pos, cmd_gimbal_.pose_pitch);
-    else if (axis == 2)
-      error = angles::shortest_angular_distance(joint_pos, cmd_gimbal_.pose_yaw);
 
+    double target = 0.0;
+    if (axis == 0)
+      target = cmd_gimbal_.pose_roll;
+    else if (axis == 1)
+      target = cmd_gimbal_.pose_pitch;
+    else if (axis == 2)
+      target = cmd_gimbal_.pose_yaw;
+    else
+      continue;
+
+    if (!pose_ref_initialized_)
+      pose_ref_[axis] = joint_pos;
+
+    double delta = angles::shortest_angular_distance(pose_ref_[axis], target);
+    const double max_step = pose_mode_joint_vel_ * period.toSec();
+    if (delta > max_step)
+      delta = max_step;
+    else if (delta < -max_step)
+      delta = -max_step;
+    pose_ref_[axis] += delta;
+
+    const double error = angles::shortest_angular_distance(joint_pos, pose_ref_[axis]);
     pid_pos_.at(axis)->computeCommand(error, period);
     ctrl->setCommand(pid_pos_.at(axis)->getCurrentCmd());
     ctrl->update(time, period);
   }
+  pose_ref_initialized_ = true;
 
   odom2gimbal_des_.transform.rotation = odom2gimbal_.transform.rotation;
 }
@@ -684,6 +705,7 @@ void Controller::moveJoint(const ros::Time& time, const ros::Duration& period)
   for (const auto& in_limit : pos_des_in_limit_)
     if (!in_limit.second)
       vel_des[in_limit.first] = 0.;
+  updateRollJoint(time, period, angular_vel, vel_des, angle_error);
   updatePitchJoint(time, period, angular_vel, vel_des, angle_error);
   updateYawJoint(time, period, angular_vel, pos_real, pos_des, pos_des_temp, vel_des, angle_error, traject_pos_des,
                  traject_angle_error);
@@ -767,6 +789,19 @@ void Controller::updateBallisticSolution(const ros::Time& time)
     last_ballistic_publish_time_ = time;
   }
 }
+
+void Controller::updateRollJoint(const ros::Time& time, const ros::Duration& period,
+                                 const geometry_msgs::Vector3& angular_vel, const double vel_des[3],
+                                 const double angle_error[3])
+{
+  if (pid_pos_.find(0) != pid_pos_.end() && ctrls_.find(0) != ctrls_.end())
+  {
+    pid_pos_.at(0)->computeCommand(angle_error[0], period);
+    ctrls_.at(0)->setCommand(pid_pos_.at(0)->getCurrentCmd() + ctrls_.at(0)->joint_.getVelocity() - angular_vel.x);
+    ctrls_.at(0)->update(time, period);
+  }
+}
+
 void Controller::updatePitchJoint(const ros::Time& time, const ros::Duration& period,
                                   const geometry_msgs::Vector3& angular_vel, const double vel_des[3],
                                   const double angle_error[3])
