@@ -35,5 +35,7 @@ private:
   std::unique_ptr<effort_controllers::JointVelocityController> base_yaw_ctrl_;
   std::unique_ptr<control_toolbox::Pid> base_yaw_pid_pos_;
   std::unique_ptr<realtime_tools::RealtimePublisher<rm_msgs::GimbalPosState>> base_yaw_pos_state_pub_;
+  double pose_base_yaw_ref_{ 0. };
+  bool pose_base_yaw_initialized_{ false };
 };
 }  // namespace rm_gimbal_controllers

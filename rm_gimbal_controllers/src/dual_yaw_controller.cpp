@@ -103,16 +103,31 @@ void DualYawController::updateYawJoint(const ros::Time& time, const ros::Duratio
 
 void DualYawController::pose(const ros::Time& time, const ros::Duration& period)
 {
+  if (state_changed_)
+    pose_base_yaw_initialized_ = false;
+
   Controller::pose(time, period);
 
   if (!base_yaw_ctrl_ || !base_yaw_pid_pos_)
     return;
 
   const double joint_pos = base_yaw_ctrl_->joint_.getPosition();
-  const double error = angles::shortest_angular_distance(joint_pos, cmd_gimbal_.pose_base_yaw);
+  if (!pose_base_yaw_initialized_)
+    pose_base_yaw_ref_ = joint_pos;
+
+  double delta = angles::shortest_angular_distance(pose_base_yaw_ref_, cmd_gimbal_.pose_base_yaw);
+  const double max_step = pose_mode_joint_vel_ * period.toSec();
+  if (delta > max_step)
+    delta = max_step;
+  else if (delta < -max_step)
+    delta = -max_step;
+  pose_base_yaw_ref_ += delta;
+
+  const double error = angles::shortest_angular_distance(joint_pos, pose_base_yaw_ref_);
   base_yaw_pid_pos_->computeCommand(error, period);
   base_yaw_ctrl_->setCommand(base_yaw_pid_pos_->getCurrentCmd());
   base_yaw_ctrl_->update(time, period);
+  pose_base_yaw_initialized_ = true;
 }
 
 bool DualYawController::getTrackArmorSetPoint(const ros::Time& time, double& armor_set_point)
