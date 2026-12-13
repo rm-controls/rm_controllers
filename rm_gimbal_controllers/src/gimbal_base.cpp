@@ -106,7 +106,7 @@ bool Controller::init(hardware_interface::RobotHW* robot_hw, ros::NodeHandle& ro
   config_rt_buffer_.initRT(config_);
 
   for (int i = 0; i < 3; ++i)
-    pose_ramp_filter_[i] = std::make_unique<RampFilter<double>>(config_.pose_mode_joint_vel_, pose_nominal_dt_);
+    pose_ramp_filter_[i] = std::make_unique<RampFilter<double>>(config_.pose_mode_joint_vel_, 0.001);
   d_srv_ = new dynamic_reconfigure::Server<rm_gimbal_controllers::GimbalBaseConfig>(controller_nh);
   dynamic_reconfigure::Server<rm_gimbal_controllers::GimbalBaseConfig>::CallbackType cb =
       [this](auto&& PH1, auto&& PH2) { reconfigCB(PH1, PH2); };
@@ -549,10 +549,9 @@ void Controller::pose(const ros::Time& time, const ros::Duration& period)
     if (!pose_ramp_initialized_)
       pose_ramp_filter_[axis]->clear(joint_pos);
 
-    pose_ramp_filter_[axis]->setAcc(config_.pose_mode_joint_vel_ * dt / pose_nominal_dt_);
+    pose_ramp_filter_[axis]->setAcc(config_.pose_mode_joint_vel_);
     const double ref_prev = pose_ramp_filter_[axis]->output();
-    pose_ramp_filter_[axis]->input(
-        ref_prev + angles::shortest_angular_distance(ref_prev, target));
+    pose_ramp_filter_[axis]->input(ref_prev + angles::shortest_angular_distance(ref_prev, target));
     const double ref = pose_ramp_filter_[axis]->output();
 
     const double error = angles::shortest_angular_distance(joint_pos, ref);

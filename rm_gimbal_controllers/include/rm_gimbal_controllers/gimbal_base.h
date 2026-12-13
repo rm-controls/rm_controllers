@@ -277,7 +277,6 @@ protected:
       traject_angle_error[3]{ 0. }, pos_des_temp[3]{ 0. };
   std::unique_ptr<RampFilter<double>> pose_ramp_filter_[3];
   bool pose_ramp_initialized_{ false };
-  double pose_nominal_dt_{ 0.001 };
   double last_acc_yaw = 0;
   bool target_is_armor_{ true };
 };
