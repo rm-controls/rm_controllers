@@ -100,13 +100,13 @@ bool Controller::init(hardware_interface::RobotHW* robot_hw, ros::NodeHandle& ro
     .chassis_comp_c_ = getParam(controller_nh, "controllers/yaw/chassis_comp_c", 0.),
     .chassis_comp_d_ = getParam(controller_nh, "controllers/yaw/chassis_comp_d", 0.),
     .moment_of_inertia_ = getParam(controller_nh, "moment_of_inertia", 0.),
+    .pose_mode_joint_vel_ = getParam(controller_nh, "pose_mode_joint_vel", 1.0),
   };
 
   config_rt_buffer_.initRT(config_);
 
-  pose_mode_joint_vel_ = getParam(controller_nh, "pose_mode_joint_vel", 1.0);
   for (int i = 0; i < 3; ++i)
-    pose_ramp_filter_[i] = std::make_unique<RampFilter<double>>(pose_mode_joint_vel_, 0.001);
+    pose_ramp_filter_[i] = std::make_unique<RampFilter<double>>(config_.pose_mode_joint_vel_, pose_nominal_dt_);
   d_srv_ = new dynamic_reconfigure::Server<rm_gimbal_controllers::GimbalBaseConfig>(controller_nh);
   dynamic_reconfigure::Server<rm_gimbal_controllers::GimbalBaseConfig>::CallbackType cb =
       [this](auto&& PH1, auto&& PH2) { reconfigCB(PH1, PH2); };
@@ -526,6 +526,10 @@ void Controller::pose(const ros::Time& time, const ros::Duration& period)
     ROS_INFO("[Gimbal] Enter POSE");
   }
 
+  const double dt = period.toSec();
+  if (dt <= 0.0)
+    return;
+
   for (auto& it : ctrls_)
   {
     const int axis = it.first;
@@ -545,8 +549,10 @@ void Controller::pose(const ros::Time& time, const ros::Duration& period)
     if (!pose_ramp_initialized_)
       pose_ramp_filter_[axis]->clear(joint_pos);
 
-    pose_ramp_filter_[axis]->setAcc(pose_mode_joint_vel_);
-    pose_ramp_filter_[axis]->input(target);
+    pose_ramp_filter_[axis]->setAcc(config_.pose_mode_joint_vel_ * dt / pose_nominal_dt_);
+    const double ref_prev = pose_ramp_filter_[axis]->output();
+    pose_ramp_filter_[axis]->input(
+        ref_prev + angles::shortest_angular_distance(ref_prev, target));
     const double ref = pose_ramp_filter_[axis]->output();
 
     const double error = angles::shortest_angular_distance(joint_pos, ref);
@@ -958,6 +964,7 @@ void Controller::reconfigCB(rm_gimbal_controllers::GimbalBaseConfig& config, uin
     config.chassis_comp_c_ = init_config.chassis_comp_c_;
     config.chassis_comp_d_ = init_config.chassis_comp_d_;
     config.moment_of_inertia_ = init_config.moment_of_inertia_;
+    config.pose_mode_joint_vel_ = init_config.pose_mode_joint_vel_;
     dynamic_reconfig_initialized_ = true;
   }
   GimbalConfig config_non_rt{ .yaw_k_v_ = config.yaw_k_v_,
@@ -968,7 +975,8 @@ void Controller::reconfigCB(rm_gimbal_controllers::GimbalBaseConfig& config, uin
                               .chassis_comp_b_ = config.chassis_comp_b_,
                               .chassis_comp_c_ = config.chassis_comp_c_,
                               .chassis_comp_d_ = config.chassis_comp_d_,
-                              .moment_of_inertia_ = config.moment_of_inertia_ };
+                              .moment_of_inertia_ = config.moment_of_inertia_,
+                              .pose_mode_joint_vel_ = config.pose_mode_joint_vel_ };
   config_rt_buffer_.writeFromNonRT(config_non_rt);
 }
 

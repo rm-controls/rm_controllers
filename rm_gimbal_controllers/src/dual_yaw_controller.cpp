@@ -17,7 +17,7 @@ bool DualYawController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHan
     return false;
   if (!Controller::init(robot_hw, root_nh, controller_nh))
     return false;
-  pose_base_yaw_ramp_filter_ = std::make_unique<RampFilter<double>>(pose_mode_joint_vel_, 0.001);
+  pose_base_yaw_ramp_filter_ = std::make_unique<RampFilter<double>>(config_.pose_mode_joint_vel_, pose_nominal_dt_);
   return true;
 }
 
@@ -114,12 +114,18 @@ void DualYawController::pose(const ros::Time& time, const ros::Duration& period)
   if (!base_yaw_ctrl_ || !base_yaw_pid_pos_)
     return;
 
+  const double dt = period.toSec();
+  if (dt <= 0.0)
+    return;
+
   const double joint_pos = base_yaw_ctrl_->joint_.getPosition();
   if (!pose_base_yaw_initialized_)
     pose_base_yaw_ramp_filter_->clear(joint_pos);
 
-  pose_base_yaw_ramp_filter_->setAcc(pose_mode_joint_vel_);
-  pose_base_yaw_ramp_filter_->input(cmd_gimbal_.pose_base_yaw);
+  pose_base_yaw_ramp_filter_->setAcc(config_.pose_mode_joint_vel_ * dt / pose_nominal_dt_);
+  const double ref_prev = pose_base_yaw_ramp_filter_->output();
+  pose_base_yaw_ramp_filter_->input(
+      ref_prev + angles::shortest_angular_distance(ref_prev, cmd_gimbal_.pose_base_yaw));
   const double ref = pose_base_yaw_ramp_filter_->output();
 
   const double error = angles::shortest_angular_distance(joint_pos, ref);
