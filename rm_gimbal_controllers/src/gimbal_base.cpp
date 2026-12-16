@@ -526,10 +526,6 @@ void Controller::pose(const ros::Time& time, const ros::Duration& period)
     ROS_INFO("[Gimbal] Enter POSE");
   }
 
-  const double dt = period.toSec();
-  if (dt <= 0.0)
-    return;
-
   for (auto& it : ctrls_)
   {
     const int axis = it.first;
