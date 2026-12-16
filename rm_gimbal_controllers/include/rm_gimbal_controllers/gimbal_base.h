@@ -73,6 +73,7 @@ struct GimbalConfig
   double chassis_comp_a_{}, chassis_comp_b_{}, chassis_comp_c_{},
       chassis_comp_d_{};  // sine wave compensation, a * sin(b * chassis_angular_z + c) + d
   double moment_of_inertia_{};
+  double pose_mode_joint_vel_{};
 };
 
 class ChassisVel
@@ -164,6 +165,9 @@ protected:
                               const double pos_des[3], const double pos_des_temp[3], const double vel_des[3],
                               const double angle_error[3], const double traject_pos_des[3],
                               const double traject_angle_error[3]);
+  virtual void updateRollJoint(const ros::Time& time, const ros::Duration& period,
+                               const geometry_msgs::Vector3& angular_vel, const double vel_des[3],
+                               const double angle_error[3]);
   void updateGimbalYawController(const ros::Time& time, const ros::Duration& period,
                                  const geometry_msgs::Vector3& angular_vel,
                                  effort_controllers::JointVelocityController& ctrl, control_toolbox::Pid& pid_pos,
@@ -271,6 +275,8 @@ protected:
   double pos_real[3]{ 0. };
   double pos_des[3]{ 0. }, vel_des[3]{ 0. }, angle_error[3]{ 0. }, traject_pos_des[3]{ 0. },
       traject_angle_error[3]{ 0. }, pos_des_temp[3]{ 0. };
+  std::unique_ptr<RampFilter<double>> pose_ramp_filter_[3];
+  bool pose_ramp_initialized_{ false };
   double last_acc_yaw = 0;
   bool target_is_armor_{ true };
 };
