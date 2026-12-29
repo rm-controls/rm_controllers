@@ -171,15 +171,18 @@ void OmniController::powerLimit()
   }
   else
   {
-    wheel_power_limitor_.K = 1 - (wheel_power_limitor_.err_sum - wheel_power_limitor_.err_lower) /
-                                     (wheel_power_limitor_.err_upper - wheel_power_limitor_.err_lower);
+    wheel_power_limitor_.K = (wheel_power_limitor_.err_sum - wheel_power_limitor_.err_lower) /
+                             (wheel_power_limitor_.err_upper - wheel_power_limitor_.err_lower);
   }
 
   for (int i = 0; i < 4; i++)
   {
-    double wheel_zoom =
-        (wheel_power_limitor_.K * abs(wheel_power_limitor_.err[i]) / wheel_power_limitor_.err_sum) +
-        (1 - wheel_power_limitor_.K) * (abs(wheel_power_limitor_.power_in[i]) / wheel_power_limitor_.cmd_power);
+    double err_ratio =
+        wheel_power_limitor_.err_sum > 0.0 ? std::abs(wheel_power_limitor_.err[i]) / wheel_power_limitor_.err_sum : 0.0;
+    double power_ratio = wheel_power_limitor_.cmd_power > 0.0 ?
+                             std::abs(wheel_power_limitor_.power_in[i]) / wheel_power_limitor_.cmd_power :
+                             0.0;
+    double wheel_zoom = wheel_power_limitor_.K * err_ratio + (1.0 - wheel_power_limitor_.K) * power_ratio;
     wheel_zoom = limit(wheel_zoom, 0.0, 1.0);
     wheel_power_limitor_.power_limit[i] = wheel_zoom * wheel_power_limitor_.max_power;
   }
